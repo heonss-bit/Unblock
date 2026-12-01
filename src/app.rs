@@ -380,12 +380,17 @@ impl App {
                 Msg::ScanDone(scores) => {
                     self.scan = Scan::Idle;
                     self.best = scan::best(&scores).map(|i| scores[i].name.clone());
+                    // Лучшую выбираем сразу и запоминаем: после перезапуска компьютера она останется.
+                    if let Some(b) = &self.best {
+                        self.s.strategy = b.clone();
+                        self.s.save();
+                    }
                     let n = scores.len();
                     self.scores = scores;
                     if self.cancel.load(Ordering::SeqCst) {
                         self.toast("Подбор остановлен");
                     } else if self.best.is_some() {
-                        self.toast("Готово: лучшая стратегия отмечена в списке");
+                        self.toast("Готово: лучшая стратегия выбрана и запомнена");
                     } else if n > 0 {
                         self.toast("Ни одна стратегия не открыла сайты. Проверь интернет и права администратора.");
                     }
@@ -772,32 +777,6 @@ impl App {
         }
     }
 
-    /// Строки списка стратегий: сначала проверенные (лучшая первой), потом остальные.
-    fn ordered_strategies(&self) -> Vec<&String> {
-        let mut out: Vec<&String> = Vec::new();
-        if !self.scores.is_empty() {
-            let mut sc: Vec<&scan::Score> = self.scores.iter().collect();
-            sc.sort_by_key(|x| {
-                (
-                    self.best.as_deref() != Some(x.name.as_str()),
-                    u8::MAX - x.ok,
-                    x.ms,
-                )
-            });
-            for x in sc {
-                if let Some(n) = self.strategies.iter().find(|n| **n == x.name) {
-                    out.push(n);
-                }
-            }
-        }
-        for n in &self.strategies {
-            if !out.iter().any(|o| *o == n) {
-                out.push(n);
-            }
-        }
-        out
-    }
-
     fn page_zapret(&self, ui: &mut Ui, act: &mut Option<Act>) {
         let c = &self.c;
         let ready = matches!(self.engines, Engines::Ready);
@@ -805,8 +784,8 @@ impl App {
         ui::header(ui, c, "Запрет", "Открывает YouTube и Discord");
 
         ui::card(ui, c, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 22.0;
                 if ui::power_button(
                     ui,
                     c,
@@ -817,28 +796,25 @@ impl App {
                     *act = Some(Act::ToggleZapret);
                 }
                 let (text, color) = self.status_of(self.z_run, ready);
-                ui.label(ui::bold(text, 21.0, color));
-                ui::pill(ui, c, "YouTube · Discord", c.accent_fg);
-                ui.add_space(6.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.add_space(46.0);
+                    ui.label(ui::bold(text, 26.0, color));
+                    ui.label(ui::muted(c, "YouTube · Discord"));
+                });
             });
         });
 
         ui::card(ui, c, |ui| {
             let subtitle = match &self.scan {
                 Scan::Running { done, total, name } => {
-                    format!(
-                        "Проверяю {done} из {total}: {}",
-                        name.trim_end_matches(".bat")
-                    )
+                    format!("Проверяю {done} из {total}: {}", short_name(name))
                 }
-                Scan::Idle => match &self.best {
-                    Some(b) => format!("Лучшая по проверке: {}", b.trim_end_matches(".bat")),
-                    None => "Если что-то не открывается, подбери другую".to_string(),
-                },
+                Scan::Idle => "Если что-то не открывается, подбери другую".to_string(),
             };
             ui::row(ui, c, "Стратегия", &subtitle, |ui| {
                 if scanning {
-                    if ui::button(ui, c, "Остановить", false, true, 190.0, 42.0) {
+                    if ui::button(ui, c, "Остановить", false, true, 190.0, 40.0) {
                         *act = Some(Act::StopScan);
                     }
                 } else if ui::button(
@@ -848,7 +824,7 @@ impl App {
                     true,
                     ready && !self.strategies.is_empty(),
                     190.0,
-                    42.0,
+                    40.0,
                 ) {
                     *act = Some(Act::StartScan);
                 }
@@ -867,42 +843,68 @@ impl App {
                 );
             }
 
-            ui.add_space(2.0);
+            // Итог проверки: лучшая уже выбрана, остаётся включить.
+            if let (Some(best), false) = (&self.best, scanning) {
+                let ok = self.scores.iter().find(|x| x.name == *best);
+                let tail = ok
+                    .map(|x| format!(" · открылось {} из {}", x.ok, x.total))
+                    .unwrap_or_default();
+                ui::row(
+                    ui,
+                    c,
+                    &format!("Лучшая: {}", short_name(best)),
+                    &format!("Выбрана автоматически{tail}"),
+                    |ui| {
+                        if self.z_run.is_off() {
+                            if ui::button(ui, c, "Использовать?", true, true, 150.0, 38.0)
+                            {
+                                *act = Some(Act::UseStrategy(best.clone()));
+                            }
+                        }
+                    },
+                );
+            }
+
             if self.strategies.is_empty() {
                 ui.label(ui::muted(c, "Список появится после загрузки запрета"));
             } else {
-                egui::ScrollArea::vertical()
-                    .max_height(300.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = 4.0;
-                        for (i, st) in self.ordered_strategies().into_iter().enumerate() {
-                            let result = self
-                                .scores
-                                .iter()
-                                .find(|x| x.name == *st)
-                                .map(|x| (x.ok, x.total));
-                            let is_best = self.best.as_deref() == Some(st.as_str());
-                            let click = ui::strategy_row(
-                                ui,
-                                c,
-                                Id::new(("strategy", i)),
-                                st.trim_end_matches(".bat"),
-                                self.s.strategy == *st,
-                                result,
-                                is_best,
-                            );
-                            match click {
-                                ui::RowClick::Select if !scanning => {
-                                    *act = Some(Act::SetStrategy(st.clone()));
-                                }
-                                ui::RowClick::Use if !scanning => {
-                                    *act = Some(Act::UseStrategy(st.clone()));
-                                }
-                                _ => {}
-                            }
-                        }
-                    });
+                // Все стратегии сразу, в три столбца, по порядку: general, ALT, ALT2…
+                let n = self.strategies.len();
+                let rows = (n + 2) / 3;
+                let (gap, cell_h) = (8.0_f32, 36.0_f32);
+                let w = ui.available_width();
+                let cell_w = (w - 2.0 * gap) / 3.0;
+                let (area, _) = ui.allocate_exact_size(
+                    Vec2::new(w, rows as f32 * (cell_h + 4.0) - 4.0),
+                    egui::Sense::hover(),
+                );
+                for (i, st) in self.strategies.iter().enumerate() {
+                    let (col, row) = (i / rows, i % rows);
+                    let rect = egui::Rect::from_min_size(
+                        area.min
+                            + Vec2::new(col as f32 * (cell_w + gap), row as f32 * (cell_h + 4.0)),
+                        Vec2::new(cell_w, cell_h),
+                    );
+                    let result = self
+                        .scores
+                        .iter()
+                        .find(|x| x.name == *st)
+                        .map(|x| (x.ok, x.total));
+                    let is_best = self.best.as_deref() == Some(st.as_str());
+                    if ui::strategy_cell(
+                        ui,
+                        c,
+                        Id::new(("strategy", i)),
+                        rect,
+                        &short_name(st),
+                        self.s.strategy == *st,
+                        result,
+                        is_best,
+                    ) && !scanning
+                    {
+                        *act = Some(Act::SetStrategy(st.clone()));
+                    }
+                }
             }
         });
     }
@@ -1089,6 +1091,18 @@ impl App {
     }
 }
 
+/// Короткое имя стратегии для списка: «general (ALT2).bat» → «ALT2».
+fn short_name(file: &str) -> String {
+    let n = file.trim_end_matches(".bat");
+    match n
+        .strip_prefix("general (")
+        .and_then(|x| x.strip_suffix(')'))
+    {
+        Some(x) => x.to_string(),
+        None => n.to_string(),
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if ctx.input(|i| i.viewport().close_requested()) {
@@ -1181,11 +1195,7 @@ impl eframe::App for App {
             || matches!(self.z_run, Run::Starting(_))
             || matches!(self.t_run, Run::Starting(_))
             || self.scanning();
-        // Фон слегка движется: обновляем его ~15 раз в секунду, но не в свёрнутом окне.
-        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
-        if !minimized {
-            ctx.request_repaint_after(Duration::from_millis(66));
-        } else if busy {
+        if busy {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else if self.z.is_some() || self.t.is_some() || self.toast.is_some() {
             ctx.request_repaint_after(Duration::from_secs(1));

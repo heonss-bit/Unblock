@@ -24,8 +24,8 @@ fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("Unblock")
-            .with_inner_size([900.0, 600.0])
-            .with_min_inner_size([780.0, 540.0])
+            .with_inner_size([980.0, 740.0])
+            .with_min_inner_size([820.0, 560.0])
             .with_icon(icon),
         ..Default::default()
     };

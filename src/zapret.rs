@@ -20,12 +20,25 @@ pub fn strategies(root: &Path) -> Vec<String> {
                 .collect()
         })
         .unwrap_or_default();
-    v.sort_by(|a, b| {
-        let ka = (a != "general.bat", a.to_ascii_lowercase());
-        let kb = (b != "general.bat", b.to_ascii_lowercase());
-        ka.cmp(&kb)
-    });
+    v.sort_by_key(|n| sort_key(n));
     v
+}
+
+/// Порядок как в папке для человека: general, ALT, ALT2 … ALT12, затем остальные группы
+/// (число в конце имени сравнивается как число, поэтому ALT2 идёт раньше ALT10).
+fn sort_key(name: &str) -> (bool, String, u32) {
+    let base = name.trim_end_matches(".bat").trim_end_matches(')');
+    let digits = base
+        .chars()
+        .rev()
+        .take_while(|c| c.is_ascii_digit())
+        .count();
+    let (text, num) = base.split_at(base.len() - digits);
+    (
+        name != "general.bat",
+        text.to_ascii_lowercase(),
+        num.parse().unwrap_or(0),
+    )
 }
 
 /// Файлы-списки пользователя, которые ждёт winws (их создаёт service.bat).

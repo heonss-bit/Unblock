@@ -47,13 +47,13 @@ impl Colors {
         if dark {
             Colors {
                 dark,
-                bg: Color32::from_rgb(0x0A, 0x0C, 0x13),
-                surface: Color32::from_rgba_unmultiplied(255, 255, 255, 15),
-                surface2: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
-                line: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
-                solid: Color32::from_rgb(0x15, 0x19, 0x22),
-                solid2: Color32::from_rgb(0x1D, 0x22, 0x2D),
-                side: Color32::from_rgba_unmultiplied(255, 255, 255, 9),
+                bg: Color32::from_rgb(0x0B, 0x0D, 0x10),
+                surface: Color32::from_rgb(0x14, 0x18, 0x1D),
+                surface2: Color32::from_rgb(0x1B, 0x21, 0x28),
+                line: Color32::from_rgb(0x26, 0x2D, 0x36),
+                solid: Color32::from_rgb(0x14, 0x18, 0x1D),
+                solid2: Color32::from_rgb(0x1B, 0x21, 0x28),
+                side: Color32::from_rgb(0x0F, 0x12, 0x16),
                 text: Color32::from_rgb(0xF2, 0xF5, 0xF8),
                 muted: Color32::from_rgb(0x8B, 0x96, 0xA3),
                 accent,
@@ -67,13 +67,13 @@ impl Colors {
         } else {
             Colors {
                 dark,
-                bg: Color32::from_rgb(0xF4, 0xF6, 0xFB),
-                surface: Color32::from_rgba_unmultiplied(255, 255, 255, 150),
-                surface2: Color32::from_rgba_unmultiplied(255, 255, 255, 190),
-                line: Color32::from_rgba_unmultiplied(20, 30, 50, 26),
+                bg: Color32::from_rgb(0xF3, 0xF5, 0xF8),
+                surface: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+                surface2: Color32::from_rgb(0xEC, 0xF0, 0xF4),
+                line: Color32::from_rgb(0xE0, 0xE5, 0xEB),
                 solid: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                solid2: Color32::from_rgb(0xF1, 0xF4, 0xF8),
-                side: Color32::from_rgba_unmultiplied(255, 255, 255, 110),
+                solid2: Color32::from_rgb(0xEC, 0xF0, 0xF4),
+                side: Color32::from_rgb(0xFA, 0xFB, 0xFC),
                 text: Color32::from_rgb(0x16, 0x1B, 0x22),
                 muted: Color32::from_rgb(0x6A, 0x75, 0x82),
                 accent,
@@ -237,48 +237,20 @@ fn rrect_points(rect: Rect, r: f32, steps: usize) -> Vec<Pos2> {
     v
 }
 
-/// Фон окна: тёмная (или светлая) основа и медленно плывущие цветные пятна света.
+/// Фон окна: ровный цвет и одно очень слабое пятно света в углу. Без движения.
 pub fn backdrop(ctx: &egui::Context, c: &Colors) {
     let p = ctx.layer_painter(egui::LayerId::background());
     let rect = ctx.screen_rect();
-    let t = ctx.input(|i| i.time) as f32;
-    let (a, b) = if c.dark {
-        (
-            Color32::from_rgb(0x0C, 0x0D, 0x18),
-            Color32::from_rgb(0x08, 0x0C, 0x12),
-        )
-    } else {
-        (
-            Color32::from_rgb(0xF7, 0xF8, 0xFD),
-            Color32::from_rgb(0xEA, 0xEF, 0xF6),
-        )
-    };
-    let pts = [
-        rect.left_top(),
-        rect.right_top(),
-        rect.right_bottom(),
-        rect.left_bottom(),
-    ];
-    grad_fill(&p, &pts, rect, a, b);
-
-    let (w, h) = (rect.width(), rect.height());
-    let k: f32 = if c.dark { 1.0 } else { 1.6 };
-    let blobs: [(Color32, f32, f32, f32, f32, f32); 3] = [
-        (c.accent, 0.85, 0.12, 0.62, 0.0, 62.0),
-        (c.accent2, 0.10, 0.92, 0.70, 2.1, 50.0),
-        (c.accent3, 0.50, 0.55, 0.50, 4.2, 34.0),
-    ];
-    for (col, fx, fy, fr, ph, al) in blobs {
-        let cx = rect.left() + w * fx + (t * 0.11 + ph).sin() * w * 0.05;
-        let cy = rect.top() + h * fy + (t * 0.09 + ph * 1.3).cos() * h * 0.06;
-        glow(
-            &p,
-            Pos2::new(cx, cy),
-            w.max(h) * fr,
-            col,
-            (al * k).min(255.0) as u8,
-        );
-    }
+    p.rect_filled(rect, 0.0, c.bg);
+    let r = rect.width().max(rect.height()) * 0.6;
+    let alpha: u8 = if c.dark { 16 } else { 34 };
+    glow(
+        &p,
+        Pos2::new(rect.right() - r * 0.2, rect.top()),
+        r,
+        c.accent,
+        alpha,
+    );
 }
 
 // ------------------------------------------------------------------ шрифты и стиль
@@ -388,7 +360,7 @@ pub fn card<R>(ui: &mut Ui, c: &Colors, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::none()
         .fill(c.surface)
         .stroke(Stroke::new(1.0, c.line))
-        .rounding(28.0)
+        .rounding(24.0)
         .inner_margin(Margin::same(22.0))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
@@ -476,20 +448,9 @@ pub fn button(
         )
     };
     let p = ui.painter();
-    if primary && enabled {
-        let pts = rrect_points(rect, 18.0, 8);
-        grad_fill(
-            p,
-            &pts,
-            rect,
-            c.accent.lerp_to_gamma(Color32::WHITE, 0.14 * h),
-            c.accent2.lerp_to_gamma(Color32::WHITE, 0.14 * h),
-        );
-    } else {
-        p.rect_filled(rect, 18.0, fill);
-    }
+    p.rect_filled(rect, 16.0, fill);
     if stroke != Stroke::NONE {
-        p.rect_stroke(rect, 18.0, stroke);
+        p.rect_stroke(rect, 16.0, stroke);
     }
     p.text(
         rect.center(),
@@ -603,102 +564,58 @@ pub fn swatches(ui: &mut Ui, c: &Colors, id: Id, selected: usize) -> Option<usiz
     clicked
 }
 
-/// Что сделали со строкой стратегии.
-pub enum RowClick {
-    None,
-    Select,
-    Use,
-}
-
-/// Строка списка стратегий: точка выбора, название, результат проверки.
-/// У лучшей стратегии справа ещё метка «ЛУЧШАЯ» и кнопка «Использовать?».
-pub fn strategy_row(
+/// Ячейка списка стратегий (задаётся готовым прямоугольником): точка выбора, имя, результат проверки.
+/// Лучшая по проверке стратегия обведена акцентом.
+#[allow(clippy::too_many_arguments)]
+pub fn strategy_cell(
     ui: &mut Ui,
     c: &Colors,
     id: Id,
+    rect: Rect,
     name: &str,
     selected: bool,
     result: Option<(u8, u8)>,
     best: bool,
-) -> RowClick {
-    let (rect, resp) =
-        ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
+) -> bool {
+    let resp = ui.interact(rect, id, Sense::click());
     let ctx = ui.ctx().clone();
     let sel_t = ctx.animate_bool_with_time(id.with("sel"), selected, 0.18);
     let hov_t = ctx.animate_bool_with_time(id.with("hov"), resp.hovered(), 0.12);
-    let p = ui.painter().clone();
+    let p = ui.painter();
 
     p.rect_filled(
         rect,
-        14.0,
-        tint(c.text, alpha_f(hov_t * (1.0 - sel_t), 12.0)),
+        12.0,
+        c.surface2.lerp_to_gamma(c.line, hov_t * (1.0 - sel_t)),
     );
-    p.rect_filled(rect, 14.0, tint(c.accent, alpha_f(sel_t, 30.0)));
-
-    // Точка выбора.
-    let dot = Pos2::new(rect.left() + 24.0, rect.center().y);
-    p.circle_stroke(
-        dot,
-        8.0,
-        Stroke::new(
-            1.6,
-            c.line
-                .lerp_to_gamma(c.accent_fg, sel_t)
-                .lerp_to_gamma(c.muted, (1.0 - sel_t) * 0.5),
-        ),
-    );
-    if sel_t > 0.0 {
-        p.circle_filled(dot, 4.5 * sel_t, c.accent);
+    p.rect_filled(rect, 12.0, tint(c.accent, alpha_f(sel_t, 40.0)));
+    if best {
+        p.rect_stroke(rect, 12.0, Stroke::new(1.5, tint(c.accent, 190)));
+    } else if sel_t > 0.01 {
+        p.rect_stroke(
+            rect,
+            12.0,
+            Stroke::new(1.0, tint(c.accent, alpha_f(sel_t, 120.0))),
+        );
     }
 
+    let dot = Pos2::new(rect.left() + 16.0, rect.center().y);
+    p.circle_stroke(
+        dot,
+        6.0,
+        Stroke::new(1.5, c.muted.lerp_to_gamma(c.accent_fg, sel_t)),
+    );
+    if sel_t > 0.0 {
+        p.circle_filled(dot, 3.2 * sel_t, c.accent_fg);
+    }
     p.text(
-        Pos2::new(rect.left() + 46.0, rect.center().y),
+        Pos2::new(rect.left() + 32.0, rect.center().y),
         Align2::LEFT_CENTER,
         name,
-        bold_font(15.0),
+        bold_font(13.0),
         c.muted
             .lerp_to_gamma(c.text, (sel_t + hov_t * 0.6).min(1.0)),
     );
-
-    // Правая часть собирается справа налево.
-    let mut x = rect.right() - 12.0;
-    let mut used = false;
-    if best && !selected {
-        let br = Rect::from_min_size(
-            Pos2::new(x - 112.0, rect.top() + 8.0),
-            Vec2::new(112.0, 30.0),
-        );
-        let r2 = ui.interact(br, id.with("use"), Sense::click());
-        let h = ctx.animate_bool_with_time(id.with("use_h"), r2.hovered(), 0.15);
-        p.rect_filled(br, 12.0, c.accent.lerp_to_gamma(Color32::WHITE, 0.14 * h));
-        p.text(
-            br.center(),
-            Align2::CENTER_CENTER,
-            "Использовать?",
-            bold_font(13.0),
-            c.on_accent,
-        );
-        if r2.hovered() {
-            ctx.set_cursor_icon(CursorIcon::PointingHand);
-        }
-        used = r2.clicked();
-        x -= 120.0;
-    }
-    if best {
-        let pr = Rect::from_min_size(
-            Pos2::new(x - 72.0, rect.center().y - 11.0),
-            Vec2::new(72.0, 22.0),
-        );
-        p.rect_filled(pr, 11.0, tint(c.accent, 40));
-        p.text(
-            pr.center(),
-            Align2::CENTER_CENTER,
-            "ЛУЧШАЯ",
-            bold_font(11.0),
-            c.accent_fg,
-        );
-        x -= 80.0;
-    }
     if let Some((ok, total)) = result {
         let col = if ok == 0 {
             c.junk
@@ -708,27 +625,20 @@ pub fn strategy_row(
             c.warn
         };
         p.text(
-            Pos2::new(x, rect.center().y),
+            Pos2::new(rect.right() - 12.0, rect.center().y),
             Align2::RIGHT_CENTER,
             format!("{ok}/{total}"),
-            bold_font(14.0),
+            bold_font(12.0),
             col,
         );
     }
-
     if resp.hovered() {
         ctx.set_cursor_icon(CursorIcon::PointingHand);
     }
-    if used {
-        RowClick::Use
-    } else if resp.clicked() {
-        RowClick::Select
-    } else {
-        RowClick::None
-    }
+    resp.clicked()
 }
 
-/// Большая круглая кнопка питания: стеклянный диск, перелив по кольцу и мягкое свечение.
+/// Круглая кнопка питания: плоский диск и тонкое кольцо.
 /// `run`: 0 выключено, 1 запускается, 2 работает.
 pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> bool {
     let sense = if enabled {
@@ -736,56 +646,32 @@ pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> 
     } else {
         Sense::hover()
     };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(180.0), sense);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(140.0), sense);
     let ctx = ui.ctx().clone();
-    let on_t = ctx.animate_bool_with_time(id.with("on"), run == 2, 0.5);
-    let hov_t = ctx.animate_bool_with_time(id.with("hov"), resp.hovered() && enabled, 0.18);
+    let on_t = ctx.animate_bool_with_time(id.with("on"), run == 2, 0.4);
+    let hov_t = ctx.animate_bool_with_time(id.with("hov"), resp.hovered() && enabled, 0.15);
     let time = ctx.input(|i| i.time) as f32;
     let center = rect.center();
     let p = ui.painter();
 
-    // Свечение: при запуске пульсирует жёлтым, при работе горит акцентом.
+    // Мягкое свечение: при запуске пульсирует жёлтым, при работе ровно горит акцентом.
     let (glow_col, glow_k) = if run == 1 {
         (c.warn, 0.55 + 0.45 * (time * 3.2).sin())
     } else {
-        (c.accent, on_t.max(hov_t * 0.25))
+        (c.accent, on_t)
     };
     if glow_k > 0.01 {
-        glow(p, center, 120.0, glow_col, alpha_f(glow_k, 110.0));
+        glow(p, center, 96.0, glow_col, alpha_f(glow_k, 60.0));
     }
 
-    let body_r = 52.0 + hov_t * 1.5;
-    // Стеклянный диск, поверх него (при работе) цветной градиент.
-    p.circle_filled(center, body_r, c.surface2);
-    if on_t > 0.01 {
-        let pts = arc_points(center, body_r, 0.0, 360.0, 64);
-        let b = Rect::from_center_size(center, Vec2::splat(body_r * 2.0));
-        grad_fill(
-            p,
-            &pts,
-            b,
-            tint(c.accent, alpha_f(on_t, 255.0)),
-            tint(c.accent2, alpha_f(on_t, 255.0)),
-        );
-    }
-
-    // Кольцо с переливом; вращается, пока что-то запущено.
-    let ring_r = body_r + 10.0;
-    let phase = if run == 0 { 0.0 } else { time * 0.12 };
-    let n = 96;
-    for i in 0..n {
-        let a0 = (i as f32 / n as f32) * std::f32::consts::TAU;
-        let a1 = ((i + 1) as f32 / n as f32) * std::f32::consts::TAU;
-        let live = if run == 1 {
-            c.warn
-        } else {
-            iridescent(c, i as f32 / n as f32 + phase)
-        };
-        let col = c.line.lerp_to_gamma(live, (on_t + hov_t * 0.35).min(1.0));
-        let p0 = Pos2::new(center.x + ring_r * a0.cos(), center.y + ring_r * a0.sin());
-        let p1 = Pos2::new(center.x + ring_r * a1.cos(), center.y + ring_r * a1.sin());
-        p.line_segment([p0, p1], Stroke::new(3.0, col));
-    }
+    let body_r = 44.0 + hov_t * 1.5;
+    p.circle_filled(center, body_r, c.surface2.lerp_to_gamma(c.accent, on_t));
+    let ring = if run == 1 {
+        c.warn
+    } else {
+        c.line.lerp_to_gamma(c.accent, on_t.max(hov_t * 0.4))
+    };
+    p.circle_stroke(center, body_r + 8.0, Stroke::new(2.0, ring));
 
     let icon_col = if run == 1 {
         c.warn
@@ -796,9 +682,9 @@ pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> 
     } else {
         tint(c.muted, 120)
     };
-    power_icon(p, center, 18.0, 3.2, icon_col);
+    power_icon(p, center, 15.0, 2.8, icon_col);
 
-    if run != 0 {
+    if run == 1 {
         ctx.request_repaint();
     }
     if enabled && resp.hovered() {
@@ -827,16 +713,7 @@ pub fn nav_item(
         14.0,
         tint(c.text, alpha_f(hov_t * (1.0 - sel_t), 12.0)),
     );
-    if sel_t > 0.01 {
-        let pts = rrect_points(rect, 18.0, 8);
-        grad_fill(
-            p,
-            &pts,
-            rect,
-            tint(c.accent, alpha_f(sel_t, 58.0)),
-            tint(c.accent2, alpha_f(sel_t, 26.0)),
-        );
-    }
+    p.rect_filled(rect, 16.0, tint(c.accent, alpha_f(sel_t, 36.0)));
     icon_color(
         c,
         sel_t,
@@ -969,8 +846,7 @@ fn power_icon(p: &Painter, ctr: Pos2, r: f32, w: f32, col: Color32) {
 
 /// Фирменный знак: градиентный квадрат с открытым замком.
 pub fn brand_mark(p: &Painter, rect: Rect, c: &Colors) {
-    let pts = rrect_points(rect, 12.0, 8);
-    grad_fill(p, &pts, rect, c.accent, c.accent2);
+    p.rect_filled(rect, 12.0, c.accent);
     let ctr = rect.center();
     let ink = c.on_accent;
     // Тело замка.
