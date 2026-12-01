@@ -843,28 +843,3 @@ fn power_icon(p: &Painter, ctr: Pos2, r: f32, w: f32, col: Color32) {
         false,
     );
 }
-
-/// Фирменный знак: градиентный квадрат с открытым замком.
-pub fn brand_mark(p: &Painter, rect: Rect, c: &Colors) {
-    p.rect_filled(rect, 12.0, c.accent);
-    let ctr = rect.center();
-    let ink = c.on_accent;
-    // Тело замка.
-    p.rect_filled(
-        Rect::from_center_size(off(ctr, 0.0, 5.5), Vec2::new(19.0, 14.0)),
-        4.5,
-        ink,
-    );
-    // Дужка: ровная полуокружность; правая ножка идёт в тело, левая поднята, замок открыт.
-    let arc = arc_points(off(ctr, 0.0, -5.0), 6.0, 180.0, 360.0, 14);
-    poly(p, &arc, 2.6, ink, false);
-    poly(
-        p,
-        &[off(ctr, 6.0, -5.0), off(ctr, 6.0, -1.0)],
-        2.6,
-        ink,
-        false,
-    );
-    // Скважина.
-    p.circle_filled(off(ctr, 0.0, 5.0), 1.9, c.accent);
-}

@@ -125,6 +125,7 @@ pub struct App {
     start_minimized: bool,
     strategies: Vec<String>,
     scan: Scan,
+    brand: egui::TextureHandle,
     scores: Vec<scan::Score>,
     best: Option<String>,
     cancel: Arc<AtomicBool>,
@@ -158,6 +159,15 @@ impl App {
             s.save();
         }
         let tray_ok = tray::init(&cc.egui_ctx);
+        // Знак в углу берём из готовой картинки: линии egui на таком размере выходят кривыми.
+        let brand = cc.egui_ctx.load_texture(
+            "brand",
+            egui::ColorImage::from_rgba_unmultiplied(
+                [128, 128],
+                include_bytes!("../assets/icon128.rgba"),
+            ),
+            egui::TextureOptions::LINEAR,
+        );
         let (tx, rx) = channel();
         let pending_auto = s.auto_enable;
         let mut app = App {
@@ -175,6 +185,7 @@ impl App {
             start_minimized: std::env::args().any(|a| a == "--autostart"),
             strategies: Vec::new(),
             scan: Scan::Idle,
+            brand,
             scores: Vec::new(),
             best: None,
             cancel: Arc::new(AtomicBool::new(false)),
@@ -602,7 +613,12 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::splat(40.0), egui::Sense::hover());
-            ui::brand_mark(ui.painter(), rect, c);
+            ui.painter().image(
+                self.brand.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add_space(2.0);
