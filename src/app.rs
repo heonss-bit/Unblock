@@ -1129,13 +1129,14 @@ impl eframe::App for App {
 
         let mut act: Option<Act> = None;
         let c = self.c;
+        ui::backdrop(ctx, &c);
 
         egui::SidePanel::left("sidebar")
             .exact_width(236.0)
             .resizable(false)
             .frame(
                 egui::Frame::none()
-                    .fill(c.surface)
+                    .fill(c.side)
                     .stroke(egui::Stroke::new(1.0, c.line))
                     .inner_margin(egui::Margin::symmetric(16.0, 18.0)),
             )
@@ -1146,7 +1147,7 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
-                    .fill(c.bg)
+                    .fill(Color32::TRANSPARENT)
                     .inner_margin(egui::Margin::symmetric(28.0, 24.0)),
             )
             .show(ctx, |ui| {
@@ -1159,9 +1160,9 @@ impl eframe::App for App {
                 .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0))
                 .show(ctx, |ui| {
                     egui::Frame::none()
-                        .fill(c.surface2)
+                        .fill(c.solid2)
                         .stroke(egui::Stroke::new(1.0, c.line))
-                        .rounding(18.0)
+                        .rounding(20.0)
                         .inner_margin(egui::Margin::symmetric(18.0, 12.0))
                         .show(ui, |ui| {
                             ui.set_max_width(420.0);
@@ -1180,7 +1181,11 @@ impl eframe::App for App {
             || matches!(self.z_run, Run::Starting(_))
             || matches!(self.t_run, Run::Starting(_))
             || self.scanning();
-        if busy {
+        // Фон слегка движется: обновляем его ~15 раз в секунду, но не в свёрнутом окне.
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        if !minimized {
+            ctx.request_repaint_after(Duration::from_millis(66));
+        } else if busy {
             ctx.request_repaint_after(Duration::from_millis(250));
         } else if self.z.is_some() || self.t.is_some() || self.toast.is_some() {
             ctx.request_repaint_after(Duration::from_secs(1));

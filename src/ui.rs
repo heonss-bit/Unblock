@@ -25,6 +25,14 @@ pub struct Colors {
     pub text: Color32,
     pub muted: Color32,
     pub accent: Color32,
+    /// Соседние по кругу оттенки акцента: из них делается «переливание».
+    pub accent2: Color32,
+    pub accent3: Color32,
+    /// Непрозрачные цвета для всплывающих окон и подсказок.
+    pub solid: Color32,
+    pub solid2: Color32,
+    /// Полупрозрачная подложка боковой колонки.
+    pub side: Color32,
     /// Акцент для текста и значков: на светлой теме темнее, чтобы читался.
     pub accent_fg: Color32,
     pub on_accent: Color32,
@@ -39,13 +47,18 @@ impl Colors {
         if dark {
             Colors {
                 dark,
-                bg: Color32::from_rgb(0x0B, 0x0D, 0x10),
-                surface: Color32::from_rgb(0x14, 0x18, 0x1D),
-                surface2: Color32::from_rgb(0x1B, 0x21, 0x28),
-                line: Color32::from_rgb(0x26, 0x2D, 0x36),
+                bg: Color32::from_rgb(0x0A, 0x0C, 0x13),
+                surface: Color32::from_rgba_unmultiplied(255, 255, 255, 15),
+                surface2: Color32::from_rgba_unmultiplied(255, 255, 255, 26),
+                line: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
+                solid: Color32::from_rgb(0x15, 0x19, 0x22),
+                solid2: Color32::from_rgb(0x1D, 0x22, 0x2D),
+                side: Color32::from_rgba_unmultiplied(255, 255, 255, 9),
                 text: Color32::from_rgb(0xF2, 0xF5, 0xF8),
                 muted: Color32::from_rgb(0x8B, 0x96, 0xA3),
                 accent,
+                accent2: shift_hue(accent, 40.0),
+                accent3: shift_hue(accent, -40.0),
                 accent_fg: accent,
                 on_accent: Color32::from_rgb(0x08, 0x0F, 0x0D),
                 warn: Color32::from_rgb(0xFF, 0xC8, 0x57),
@@ -54,13 +67,18 @@ impl Colors {
         } else {
             Colors {
                 dark,
-                bg: Color32::from_rgb(0xF3, 0xF5, 0xF8),
-                surface: Color32::from_rgb(0xFF, 0xFF, 0xFF),
-                surface2: Color32::from_rgb(0xEC, 0xF0, 0xF4),
-                line: Color32::from_rgb(0xE0, 0xE5, 0xEB),
+                bg: Color32::from_rgb(0xF4, 0xF6, 0xFB),
+                surface: Color32::from_rgba_unmultiplied(255, 255, 255, 150),
+                surface2: Color32::from_rgba_unmultiplied(255, 255, 255, 190),
+                line: Color32::from_rgba_unmultiplied(20, 30, 50, 26),
+                solid: Color32::from_rgb(0xFF, 0xFF, 0xFF),
+                solid2: Color32::from_rgb(0xF1, 0xF4, 0xF8),
+                side: Color32::from_rgba_unmultiplied(255, 255, 255, 110),
                 text: Color32::from_rgb(0x16, 0x1B, 0x22),
                 muted: Color32::from_rgb(0x6A, 0x75, 0x82),
                 accent,
+                accent2: shift_hue(accent, 40.0),
+                accent3: shift_hue(accent, -40.0),
                 accent_fg: accent.lerp_to_gamma(Color32::BLACK, 0.45),
                 on_accent: Color32::from_rgb(0x08, 0x0F, 0x0D),
                 warn: Color32::from_rgb(0xC9, 0x80, 0x00),
@@ -77,6 +95,190 @@ pub fn tint(c: Color32, alpha: u8) -> Color32 {
 
 fn alpha_f(k: f32, max: f32) -> u8 {
     (k.clamp(0.0, 1.0) * max) as u8
+}
+
+/// Сдвиг оттенка цвета по кругу (в градусах).
+fn shift_hue(c: Color32, deg: f32) -> Color32 {
+    let (r, g, b) = (
+        c.r() as f32 / 255.0,
+        c.g() as f32 / 255.0,
+        c.b() as f32 / 255.0,
+    );
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let d = max - min;
+    let mut h = if d == 0.0 {
+        0.0
+    } else if max == r {
+        60.0 * (((g - b) / d) % 6.0)
+    } else if max == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    if h < 0.0 {
+        h += 360.0;
+    }
+    let sat = if max == 0.0 { 0.0 } else { d / max };
+    let h = (h + deg).rem_euclid(360.0);
+    let k = max * sat;
+    let x = k * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
+    let m = max - k;
+    let (r1, g1, b1) = match (h / 60.0) as u32 {
+        0 => (k, x, 0.0),
+        1 => (x, k, 0.0),
+        2 => (0.0, k, x),
+        3 => (0.0, x, k),
+        4 => (x, 0.0, k),
+        _ => (k, 0.0, x),
+    };
+    Color32::from_rgb(
+        ((r1 + m) * 255.0) as u8,
+        ((g1 + m) * 255.0) as u8,
+        ((b1 + m) * 255.0) as u8,
+    )
+}
+
+/// Цвет «перелива» по кругу: акцент → второй → третий → акцент. k от 0 до 1.
+fn iridescent(c: &Colors, k: f32) -> Color32 {
+    let k = k.rem_euclid(1.0) * 3.0;
+    let i = k as u32;
+    let f = k - i as f32;
+    let (a, b) = match i {
+        0 => (c.accent, c.accent2),
+        1 => (c.accent2, c.accent3),
+        _ => (c.accent3, c.accent),
+    };
+    a.lerp_to_gamma(b, f)
+}
+
+/// Мягкое светящееся пятно: цвет плавно тает к краю.
+fn glow(p: &Painter, center: Pos2, r: f32, col: Color32, alpha: u8) {
+    let n = 48usize;
+    let mut m = egui::Mesh::default();
+    let c0 = tint(col, alpha);
+    let c1 = tint(col, (alpha as f32 * 0.35) as u8);
+    m.colored_vertex(center, c0);
+    for ring in 0..2 {
+        for i in 0..n {
+            let a = (i as f32 / n as f32) * std::f32::consts::TAU;
+            let (rad, color) = if ring == 0 {
+                (r * 0.5, c1)
+            } else {
+                (r, Color32::TRANSPARENT)
+            };
+            m.colored_vertex(
+                Pos2::new(center.x + rad * a.cos(), center.y + rad * a.sin()),
+                color,
+            );
+        }
+    }
+    for i in 0..n {
+        let j = (i + 1) % n;
+        m.add_triangle(0, (1 + i) as u32, (1 + j) as u32);
+        let (a, b) = ((1 + i) as u32, (1 + j) as u32);
+        let (c, d) = ((1 + n + i) as u32, (1 + n + j) as u32);
+        m.add_triangle(a, b, c);
+        m.add_triangle(b, d, c);
+    }
+    p.add(egui::Shape::mesh(m));
+}
+
+/// Выпуклый многоугольник с плавной сменой цвета по диагонали (слева сверху → справа снизу).
+fn grad_fill(p: &Painter, pts: &[Pos2], b: Rect, c0: Color32, c1: Color32) {
+    let t_of = |q: Pos2| {
+        (((q.x - b.left()) / b.width().max(1.0)) * 0.75
+            + ((q.y - b.top()) / b.height().max(1.0)) * 0.25)
+            .clamp(0.0, 1.0)
+    };
+    let mut m = egui::Mesh::default();
+    m.colored_vertex(b.center(), c0.lerp_to_gamma(c1, t_of(b.center())));
+    for q in pts {
+        m.colored_vertex(*q, c0.lerp_to_gamma(c1, t_of(*q)));
+    }
+    let n = pts.len() as u32;
+    for i in 0..n {
+        m.add_triangle(0, 1 + i, 1 + (i + 1) % n);
+    }
+    p.add(egui::Shape::mesh(m));
+}
+
+fn rrect_points(rect: Rect, r: f32, steps: usize) -> Vec<Pos2> {
+    let r = r.min(rect.height() / 2.0).min(rect.width() / 2.0);
+    let mut v = Vec::new();
+    v.extend(arc_points(
+        Pos2::new(rect.right() - r, rect.top() + r),
+        r,
+        -90.0,
+        0.0,
+        steps,
+    ));
+    v.extend(arc_points(
+        Pos2::new(rect.right() - r, rect.bottom() - r),
+        r,
+        0.0,
+        90.0,
+        steps,
+    ));
+    v.extend(arc_points(
+        Pos2::new(rect.left() + r, rect.bottom() - r),
+        r,
+        90.0,
+        180.0,
+        steps,
+    ));
+    v.extend(arc_points(
+        Pos2::new(rect.left() + r, rect.top() + r),
+        r,
+        180.0,
+        270.0,
+        steps,
+    ));
+    v
+}
+
+/// Фон окна: тёмная (или светлая) основа и медленно плывущие цветные пятна света.
+pub fn backdrop(ctx: &egui::Context, c: &Colors) {
+    let p = ctx.layer_painter(egui::LayerId::background());
+    let rect = ctx.screen_rect();
+    let t = ctx.input(|i| i.time) as f32;
+    let (a, b) = if c.dark {
+        (
+            Color32::from_rgb(0x0C, 0x0D, 0x18),
+            Color32::from_rgb(0x08, 0x0C, 0x12),
+        )
+    } else {
+        (
+            Color32::from_rgb(0xF7, 0xF8, 0xFD),
+            Color32::from_rgb(0xEA, 0xEF, 0xF6),
+        )
+    };
+    let pts = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ];
+    grad_fill(&p, &pts, rect, a, b);
+
+    let (w, h) = (rect.width(), rect.height());
+    let k = if c.dark { 1.0 } else { 1.6 };
+    let blobs = [
+        (c.accent, 0.85, 0.12, 0.62, 0.0, 62.0),
+        (c.accent2, 0.10, 0.92, 0.70, 2.1, 50.0),
+        (c.accent3, 0.50, 0.55, 0.50, 4.2, 34.0),
+    ];
+    for (col, fx, fy, fr, ph, al) in blobs {
+        let cx = rect.left() + w * fx + (t * 0.11 + ph).sin() * w * 0.05;
+        let cy = rect.top() + h * fy + (t * 0.09 + ph * 1.3).cos() * h * 0.06;
+        glow(
+            &p,
+            Pos2::new(cx, cy),
+            w.max(h) * fr,
+            col,
+            (al * k).min(255.0) as u8,
+        );
+    }
 }
 
 // ------------------------------------------------------------------ шрифты и стиль
@@ -127,11 +329,11 @@ pub fn apply(ctx: &egui::Context, c: &Colors) {
         egui::Visuals::light()
     };
     v.panel_fill = c.bg;
-    v.window_fill = c.surface;
+    v.window_fill = c.solid;
     v.extreme_bg_color = c.bg;
-    v.faint_bg_color = c.surface;
-    v.window_rounding = egui::Rounding::same(16.0);
-    v.menu_rounding = egui::Rounding::same(14.0);
+    v.faint_bg_color = c.solid;
+    v.window_rounding = egui::Rounding::same(20.0);
+    v.menu_rounding = egui::Rounding::same(18.0);
     v.window_stroke = Stroke::new(1.0, c.line);
     v.selection.bg_fill = tint(c.accent, 60);
     v.selection.stroke = Stroke::new(1.0, c.accent_fg);
@@ -186,8 +388,8 @@ pub fn card<R>(ui: &mut Ui, c: &Colors, add: impl FnOnce(&mut Ui) -> R) -> R {
     Frame::none()
         .fill(c.surface)
         .stroke(Stroke::new(1.0, c.line))
-        .rounding(22.0)
-        .inner_margin(Margin::same(20.0))
+        .rounding(28.0)
+        .inner_margin(Margin::same(22.0))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             add(ui)
@@ -274,9 +476,20 @@ pub fn button(
         )
     };
     let p = ui.painter();
-    p.rect_filled(rect, 14.0, fill);
+    if primary && enabled {
+        let pts = rrect_points(rect, 18.0, 8);
+        grad_fill(
+            p,
+            &pts,
+            rect,
+            c.accent.lerp_to_gamma(Color32::WHITE, 0.14 * h),
+            c.accent2.lerp_to_gamma(Color32::WHITE, 0.14 * h),
+        );
+    } else {
+        p.rect_filled(rect, 18.0, fill);
+    }
     if stroke != Stroke::NONE {
-        p.rect_stroke(rect, 14.0, stroke);
+        p.rect_stroke(rect, 18.0, stroke);
     }
     p.text(
         rect.center(),
@@ -515,7 +728,7 @@ pub fn strategy_row(
     }
 }
 
-/// Большая круглая кнопка питания со свечением.
+/// Большая круглая кнопка питания: стеклянный диск, перелив по кольцу и мягкое свечение.
 /// `run`: 0 выключено, 1 запускается, 2 работает.
 pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> bool {
     let sense = if enabled {
@@ -523,31 +736,56 @@ pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> 
     } else {
         Sense::hover()
     };
-    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(160.0), sense);
+    let (rect, resp) = ui.allocate_exact_size(Vec2::splat(180.0), sense);
     let ctx = ui.ctx().clone();
-    let on_t = ctx.animate_bool_with_time(id.with("on"), run == 2, 0.4);
-    let hov_t = ctx.animate_bool_with_time(id.with("hov"), resp.hovered() && enabled, 0.15);
+    let on_t = ctx.animate_bool_with_time(id.with("on"), run == 2, 0.5);
+    let hov_t = ctx.animate_bool_with_time(id.with("hov"), resp.hovered() && enabled, 0.18);
     let time = ctx.input(|i| i.time) as f32;
     let center = rect.center();
     let p = ui.painter();
 
-    // Свечение: при запуске пульсирует жёлтым, при работе ровно горит акцентом.
+    // Свечение: при запуске пульсирует жёлтым, при работе горит акцентом.
     let (glow_col, glow_k) = if run == 1 {
         (c.warn, 0.55 + 0.45 * (time * 3.2).sin())
     } else {
-        (c.accent, on_t)
+        (c.accent, on_t.max(hov_t * 0.25))
     };
-    for i in (0..6).rev() {
-        let r = 50.0 + i as f32 * 5.5 + hov_t * 2.0;
-        let a = alpha_f((1.0 - i as f32 / 6.0) * glow_k, 38.0);
-        p.circle_filled(center, r, tint(glow_col, a));
+    if glow_k > 0.01 {
+        glow(p, center, 120.0, glow_col, alpha_f(glow_k, 110.0));
     }
 
-    let body_r = 50.0 + hov_t * 1.5;
-    let fill = c.surface2.lerp_to_gamma(c.accent, on_t);
-    let edge = c.line.lerp_to_gamma(c.accent, on_t);
-    p.circle_filled(center, body_r, fill);
-    p.circle_stroke(center, body_r, Stroke::new(1.5, edge));
+    let body_r = 52.0 + hov_t * 1.5;
+    // Стеклянный диск, поверх него (при работе) цветной градиент.
+    p.circle_filled(center, body_r, c.surface2);
+    if on_t > 0.01 {
+        let pts = arc_points(center, body_r, 0.0, 360.0, 64);
+        let b = Rect::from_center_size(center, Vec2::splat(body_r * 2.0));
+        grad_fill(
+            p,
+            &pts,
+            b,
+            tint(c.accent, alpha_f(on_t, 255.0)),
+            tint(c.accent2, alpha_f(on_t, 255.0)),
+        );
+    }
+
+    // Кольцо с переливом; вращается, пока что-то запущено.
+    let ring_r = body_r + 10.0;
+    let phase = if run == 0 { 0.0 } else { time * 0.12 };
+    let n = 96;
+    for i in 0..n {
+        let a0 = (i as f32 / n as f32) * std::f32::consts::TAU;
+        let a1 = ((i + 1) as f32 / n as f32) * std::f32::consts::TAU;
+        let live = if run == 1 {
+            c.warn
+        } else {
+            iridescent(c, i as f32 / n as f32 + phase)
+        };
+        let col = c.line.lerp_to_gamma(live, (on_t + hov_t * 0.35).min(1.0));
+        let p0 = Pos2::new(center.x + ring_r * a0.cos(), center.y + ring_r * a0.sin());
+        let p1 = Pos2::new(center.x + ring_r * a1.cos(), center.y + ring_r * a1.sin());
+        p.line_segment([p0, p1], Stroke::new(3.0, col));
+    }
 
     let icon_col = if run == 1 {
         c.warn
@@ -558,9 +796,9 @@ pub fn power_button(ui: &mut Ui, c: &Colors, id: Id, run: u8, enabled: bool) -> 
     } else {
         tint(c.muted, 120)
     };
-    power_icon(p, center, 18.0, 3.0, icon_col);
+    power_icon(p, center, 18.0, 3.2, icon_col);
 
-    if run == 1 {
+    if run != 0 {
         ctx.request_repaint();
     }
     if enabled && resp.hovered() {
@@ -589,7 +827,16 @@ pub fn nav_item(
         14.0,
         tint(c.text, alpha_f(hov_t * (1.0 - sel_t), 12.0)),
     );
-    p.rect_filled(rect, 14.0, tint(c.accent, alpha_f(sel_t, 36.0)));
+    if sel_t > 0.01 {
+        let pts = rrect_points(rect, 18.0, 8);
+        grad_fill(
+            p,
+            &pts,
+            rect,
+            tint(c.accent, alpha_f(sel_t, 58.0)),
+            tint(c.accent2, alpha_f(sel_t, 26.0)),
+        );
+    }
     icon_color(
         c,
         sel_t,
@@ -720,22 +967,28 @@ fn power_icon(p: &Painter, ctr: Pos2, r: f32, w: f32, col: Color32) {
     );
 }
 
-/// Фирменный знак: мятный квадрат с открытым замком.
+/// Фирменный знак: градиентный квадрат с открытым замком.
 pub fn brand_mark(p: &Painter, rect: Rect, c: &Colors) {
-    p.rect_filled(rect, 11.0, c.accent);
+    let pts = rrect_points(rect, 12.0, 8);
+    grad_fill(p, &pts, rect, c.accent, c.accent2);
     let ctr = rect.center();
+    let ink = c.on_accent;
+    // Тело замка.
     p.rect_filled(
-        Rect::from_center_size(off(ctr, 0.0, 4.5), Vec2::new(16.0, 12.0)),
-        3.0,
-        c.on_accent,
+        Rect::from_center_size(off(ctr, 0.0, 5.5), Vec2::new(19.0, 14.0)),
+        4.5,
+        ink,
     );
-    let shackle = arc_points(off(ctr, -1.5, -2.5), 5.0, 180.0, 360.0, 10);
-    poly(p, &shackle, 2.4, c.on_accent, false);
+    // Дужка: ровная полуокружность; правая ножка идёт в тело, левая поднята, замок открыт.
+    let arc = arc_points(off(ctr, 0.0, -5.0), 6.0, 180.0, 360.0, 14);
+    poly(p, &arc, 2.6, ink, false);
     poly(
         p,
-        &[off(ctr, -6.5, -2.5), off(ctr, -6.5, 0.5)],
-        2.4,
-        c.on_accent,
+        &[off(ctr, 6.0, -5.0), off(ctr, 6.0, -1.0)],
+        2.6,
+        ink,
         false,
     );
+    // Скважина.
+    p.circle_filled(off(ctr, 0.0, 5.0), 1.9, c.accent);
 }
