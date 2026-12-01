@@ -262,8 +262,8 @@ pub fn backdrop(ctx: &egui::Context, c: &Colors) {
     grad_fill(&p, &pts, rect, a, b);
 
     let (w, h) = (rect.width(), rect.height());
-    let k = if c.dark { 1.0 } else { 1.6 };
-    let blobs = [
+    let k: f32 = if c.dark { 1.0 } else { 1.6 };
+    let blobs: [(Color32, f32, f32, f32, f32, f32); 3] = [
         (c.accent, 0.85, 0.12, 0.62, 0.0, 62.0),
         (c.accent2, 0.10, 0.92, 0.70, 2.1, 50.0),
         (c.accent3, 0.50, 0.55, 0.50, 4.2, 34.0),
